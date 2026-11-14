@@ -1,0 +1,64 @@
+version: '3'
+
+# Shared tasks. The UI is the web app in ../web, built into frontend/dist
+# (go:embed cannot reach outside this folder). VITE_TARGET=desktop switches on
+# the Go sender and the update check's window; see web/src/lib/sender.ts.
+tasks:
+  go:mod:tidy:
+    summary: Runs `go mod tidy`
+    internal: true
+    run: once
+    cmds:
+      - go mod tidy
+
+  install:frontend:deps:
+    summary: Installs the web app's dependencies
+    run: once
+    dir: ../web
+    sources:
+      - package.json
+      - package-lock.json
+    generates:
+      - node_modules
+    cmds:
+      - npm install
+
+  build:frontend:
+    label: build:frontend (DEV={{.DEV}})
+    summary: Builds ../web into frontend/dist
+    run: once
+    deps:
+      - task: install:frontend:deps
+    dir: ../web
+    cmds:
+      # A packaged app must talk to production Convex; a dev build uses backend/.env.local.
+      - |
+        if [ "{{.DEV}}" != "true" ]; then
+          if [ -z "${VITE_CONVEX_URL:-}" ]; then echo "Set VITE_CONVEX_URL (the production Convex URL) for a release build." >&2; exit 1; fi
+        fi
+        VITE_TARGET=desktop npx tsc -b && VITE_TARGET=desktop npx vite build --outDir ../desktop/frontend/dist --emptyOutDir
+        if [ "{{.DEV}}" != "true" ] && ! grep -rq "convex.cloud" ../desktop/frontend/dist; then
+          echo "frontend/dist does not contain convex.cloud: refusing to package a build that would use a local backend." >&2; exit 1
+        fi
+
+  generate:icons:
+    summary: Generates the Mac `.icns` from appicon.png
+    run: once
+    dir: build
+    sources:
+      - "appicon.png"
+    generates:
+      - "darwin/icons.icns"
+    cmds:
+      - rm -rf icons.iconset && mkdir icons.iconset
+      - for s in 16 32 128 256 512; do sips -z $s $s appicon.png --out icons.iconset/icon_${s}x${s}.png >/dev/null; d=$((s*2)); sips -z $d $d appicon.png --out icons.iconset/icon_${s}x${s}@2x.png >/dev/null; done
+      - iconutil -c icns icons.iconset -o darwin/icons.icns
+      - rm -rf icons.iconset
+
+  dev:frontend:
+    summary: Runs the web app's dev server for `wails3 dev`
+    deps:
+      - task: install:frontend:deps
+    dir: ../web
+    cmds:
+      - VITE_TARGET=desktop npm run dev -- --port {{.VITE_PORT}} --strictPort
