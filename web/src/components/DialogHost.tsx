@@ -8,7 +8,7 @@ export function DialogHost() {
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [text, setText] = useState("");
 
-  useEffect(() => subscribeDialogs((d) => { setText(""); setDialog(d); }), []);
+  useEffect(() => subscribeDialogs((d) => { setText(d?.kind === "text" ? (d.initial ?? "") : ""); setDialog(d); }), []);
   if (!dialog) return null;
 
   function close(result: string | boolean | null | undefined) {

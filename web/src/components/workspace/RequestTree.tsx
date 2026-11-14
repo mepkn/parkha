@@ -163,7 +163,7 @@ export function RequestTree(props: Props) {
 function LooseArea({ children, hasFolders }: { children: ReactNode; hasFolders: boolean }) {
   const { setNodeRef } = useDroppable({ id: LOOSE });
   // Min height keeps it a drop target for taking a request out of its folder.
-  return <div ref={setNodeRef} className={`min-h-12 ${hasFolders ? "mt-2" : ""}`}>{children}</div>;
+  return <div ref={setNodeRef} className={hasFolders ? "mt-2 min-h-12" : "min-h-0"}>{children}</div>;
 }
 
 function FolderBlock({

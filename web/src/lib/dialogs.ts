@@ -1,7 +1,7 @@
 // In-app replacements for window.prompt / confirm / alert, which the desktop
 // app's webview doesn't support. <DialogHost /> (mounted once in App) shows them.
 export type DialogRequest =
-  | { kind: "text"; title: string; placeholder?: string; multiline?: boolean; submit: string; resolve: (v: string | null) => void }
+  | { kind: "text"; title: string; placeholder?: string; initial?: string; multiline?: boolean; submit: string; resolve: (v: string | null) => void }
   | { kind: "confirm"; title: string; message: string; danger: boolean; submit: string; resolve: (v: boolean) => void }
   | { kind: "notice"; title: string; message: string; resolve: () => void };
 
@@ -22,7 +22,7 @@ function show<T>(make: (resolve: (v: T) => void) => DialogRequest): Promise<T> {
 }
 
 /** Asks for a line of text (or several with `multiline`). Resolves null when cancelled. */
-export const askText = (o: { title: string; placeholder?: string; multiline?: boolean; submit?: string }) =>
+export const askText = (o: { title: string; placeholder?: string; initial?: string; multiline?: boolean; submit?: string }) =>
   show<string | null>((resolve) => ({ kind: "text", submit: "OK", ...o, resolve }));
 
 export const askConfirm = (o: { title: string; message: string; danger?: boolean; submit?: string }) =>

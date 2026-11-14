@@ -32,7 +32,7 @@ func main() {
 		MinWidth:  900,
 		MinHeight: 560,
 		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 40,
+			InvisibleTitleBarHeight: 48,
 			Backdrop:                application.MacBackdropNormal,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},

@@ -5,6 +5,7 @@ import { FileDown, FolderPlus, LogOut, Plus, Settings2, Trash2 } from "lucide-re
 import { api } from "@convex/_generated/api";
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { EnvironmentEditor } from "@/components/workspace/EnvironmentEditor";
 import { RequestTree } from "@/components/workspace/RequestTree";
@@ -13,6 +14,12 @@ import { askConfirm, askText, notify } from "@/lib/dialogs";
 import { IS_DESKTOP } from "@/lib/sender";
 import { readLocal } from "@/lib/local-vars";
 import { emptyDraft, fromCurl, formatDuration } from "@shared";
+
+// The hidden title bar has no native double-click-to-zoom, so do it here.
+function toggleMaximise(e: React.MouseEvent) {
+  if (e.target !== e.currentTarget) return;
+  void import("@wailsio/runtime").then(({ Window }) => Window.ToggleMaximise());
+}
 
 export function WorkspacePage() {
   const { signOut } = useAuthActions();
@@ -62,6 +69,9 @@ function WorkspaceView({
   const history = useQuery(api.history.list, { workspaceId: workspace._id });
   const createWorkspace = useMutation(api.workspaces.create);
   const removeWorkspace = useMutation(api.workspaces.remove);
+  const renameWorkspace = useMutation(api.workspaces.rename);
+  const [editingWorkspace, setEditingWorkspace] = useState(false);
+  const [wsName, setWsName] = useState("");
   const createRequest = useMutation(api.requests.create);
   const createFolder = useMutation(api.folders.create);
   const removeFolder = useMutation(api.folders.remove);
@@ -115,7 +125,7 @@ function WorkspaceView({
 
   return (
     <div className="flex h-screen flex-col">
-      <header className={`drag flex h-12 shrink-0 items-center gap-2 border-b bg-card pr-3 pt-1.5 text-sm ${IS_DESKTOP ? "pl-[92px]" : "pl-3"}`}>
+      <header onDoubleClick={IS_DESKTOP ? toggleMaximise : undefined} className={`drag select-none flex h-12 shrink-0 items-center gap-2 border-b bg-card pr-3 pt-1.5 text-sm ${IS_DESKTOP ? "pl-[92px]" : "pl-3"}`}>
         <div className="no-drag flex items-center gap-2">
 
           {!IS_DESKTOP && <img src="/favicon.svg?v=2" alt="" className="size-6" />}
@@ -127,21 +137,20 @@ function WorkspaceView({
           >
             {workspaces.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}
           </select>
+          <Button variant="outline" size="icon-sm" aria-label="Edit workspace" onClick={() => { setWsName(workspace.name); setEditingWorkspace(true); }}><Settings2 /></Button>
           <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="New workspace"
+            variant="outline"
+            size="sm"
             onClick={async () => {
               const name = await askText({ title: "New workspace", placeholder: "Workspace name", submit: "Create" });
               if (name) onPick(await createWorkspace({ name }));
             }}
           >
-            <Plus />
+            <Plus /> Workspace
           </Button>
         </div>
         <div className="no-drag ml-auto flex items-center gap-2">
 
-          <span className="text-muted-foreground">Environment</span>
           <select
             value={envId}
             onChange={(e) => setEnvId(e.target.value as Id<"environments"> | "")}
@@ -189,7 +198,7 @@ function WorkspaceView({
             onMove={(id, folderId, index) => moveRequest({ id, folderId, index })}
             onReorderFolders={(ids) => reorderFolders({ workspaceId: workspace._id, ids })}
           />
-          {data.requests.length === 0 && data.folders.length === 0 && <p className="px-2 text-sm text-muted-foreground">No requests yet.</p>}
+          {data.requests.length === 0 && data.folders.length === 0 && <p className="px-2 pt-1 text-sm text-muted-foreground">No requests yet.</p>}
         </nav>
 
         {showHistory && (
@@ -208,14 +217,6 @@ function WorkspaceView({
 
         <div className="flex items-center gap-1 border-t p-2">
           <Button variant={showHistory ? "secondary" : "ghost"} size="sm" onClick={() => setShowHistory(!showHistory)}>History</Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={async () => { if (await askConfirm({ title: "Delete workspace?", message: `“${workspace.name}” and everything in it will be deleted.`, danger: true, submit: "Delete" })) void removeWorkspace({ id: workspace._id }); }}
-          >
-            <Trash2 />
-          </Button>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={onSignOut}><LogOut /> Sign out</Button>
         </div>
       </aside>
@@ -228,6 +229,37 @@ function WorkspaceView({
         )}
       </main>
       </div>
+      {editingWorkspace && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => setEditingWorkspace(false)}>
+          <form
+            className="w-full max-w-md space-y-4 rounded-xl border bg-card p-5"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (wsName.trim() && wsName.trim() !== workspace.name) await renameWorkspace({ id: workspace._id, name: wsName.trim() });
+              setEditingWorkspace(false);
+            }}
+          >
+            <h2 className="text-base font-semibold">Workspace</h2>
+            <Input autoFocus value={wsName} onChange={(e) => setWsName(e.target.value)} aria-label="Workspace name" />
+            <div className="flex justify-between">
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={async () => {
+                  if (await askConfirm({ title: "Delete workspace?", message: `“${workspace.name}” and everything in it will be deleted.`, danger: true, submit: "Delete" })) {
+                    setEditingWorkspace(false);
+                    void removeWorkspace({ id: workspace._id });
+                  }
+                }}
+              >
+                <Trash2 /> Delete
+              </Button>
+              <Button type="submit">Save</Button>
+            </div>
+          </form>
+        </div>
+      )}
       {(editingEnvDoc || editingEnv === "new") && (
         <EnvironmentEditor
           key={editingEnv}
