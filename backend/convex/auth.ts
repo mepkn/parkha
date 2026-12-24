@@ -17,6 +17,9 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
         if (!isAllowedEmail(email)) {
           throw new ConvexError("This email is not on the allowlist.");
         }
+        // Convex Auth hands these same params to the reset provider, which since 0.0.100
+        // must match the stored (lowercased) email exactly, so normalize it there too.
+        params.email = email;
         return { email };
       },
       validatePasswordRequirements(password) {
